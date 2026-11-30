@@ -71,6 +71,8 @@
     
     <script type="text/javascript">
 
+        window.JWT_TOKEN = "{{ jwt_token }}";
+
         // e.g. https://idr.openmicroscopy.org/searchengine/api/v1/
         const SEARCH_ENGINE_URL = "{{ search_engine_url }}";
 
@@ -78,6 +80,7 @@
 
         function doSearch() {
             const searchQuery = $("input[name='query']").val();
+            const useJwtToken = $("input[name='jwt_token']").prop('checked');
             console.log("searchQuery", searchQuery);
             // setup table for search results
             $("div#content_details").html(`<table id='dataTable' class='tablesorter'>
@@ -103,7 +106,8 @@
                 fetch(`${SEARCH_ENGINE_URL}resources/${resource_table}/searchvalues/?value=${encodeURIComponent(searchQuery)}`, {
                     method: "GET",
                     headers: {
-                        "Content-Type": "application/json"
+                        "Content-Type": "application/json",
+                        "Authorization": useJwtToken ? `Bearer ${window.JWT_TOKEN}` : ""
                     }
                 })
                 .then(response => response.json())
@@ -133,7 +137,8 @@
                 fetch(`${SEARCH_ENGINE_URL}resources/${resource_table}/search/?value=${encodeURIComponent(searchQuery)}`, {
                     method: "GET",
                     headers: {
-                        "Content-Type": "application/json"
+                        "Content-Type": "application/json",
+                        "Authorization": useJwtToken ? `Bearer ${window.JWT_TOKEN}` : ""
                     }
                 })
                 .then(response => response.json())
@@ -275,6 +280,12 @@
             {% endfor %}
 
             <hr>
+
+            {% if jwt_token %}
+                <label title="{{ jwt_token }}">
+                    <input type="checkbox" name="jwt_token" checked />Use JWT Token
+                </label>
+            {% endif %}
 
             <input id="search_button" type="submit" value="Search" />
         </div>

@@ -70,8 +70,19 @@ def index(request, conn=None,**kwargs):
 @render_response()
 def handle_search(request, conn=None, **kwargs):
 
+    SERVER = settings.SEARCH_ENGINE_URL
     # Temp: use hardcoded server URL for now
-    SERVER = "https://idr.openmicroscopy.org/searchengine/"
+    # SERVER = "https://idr.openmicroscopy.org/searchengine/"
+
+    session_id = conn._getSessionId()
+    auth_url = f"{SERVER}auth/login"
+
+    # FIXME: Currently hardcoding the data source as "nightshade" for authentication
+    data = {"session_id": session_id, "data_source": "nightshade"}
+    response = requests.post(auth_url, json=data)
+    print("Auth response:", response.text)
+    # extract the token from the response
+    jwt_token = response.json()["token"]
 
     # response = requests.get(f"{SERVER}/searchengine/api/v1/resources/data_sources/")
     # data_sources = response.json()
@@ -81,6 +92,7 @@ def handle_search(request, conn=None, **kwargs):
     active_group = request.session.get("active_group") or conn.getEventContext().groupId
     context = {
         "search_engine_url": f"{SERVER}api/v1/",
+        "jwt_token": jwt_token,
         "active_group": {'id': active_group},
         "search_query": search_query,
         "help_contents": get_help_file_contenets(),
