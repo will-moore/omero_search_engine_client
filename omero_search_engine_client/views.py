@@ -81,13 +81,17 @@ def handle_search(request, conn=None, **kwargs):
     data = {"session_id": session_id, "data_source": "nightshade"}
     response = requests.post(auth_url, json=data)
     print("Auth response:", response.text)
-    # extract the token from the response
-    jwt_token = response.json()["token"]
 
+    jwt_token = None
     headers = {
-        "Authorization": f"Bearer {jwt_token}",
         "Content-Type": "application/json",
     }
+    try:
+        jwt_token = response.json()["token"]
+        headers["Authorization"] = f"Bearer {jwt_token}"
+    except Exception as e:
+        print("Error extracting JWT token:", e)
+
     response = requests.get(f"{SERVER}api/v1/resources/data_sources/", headers=headers)
     data_sources = []
     for key, info in response.json().items():

@@ -63,6 +63,13 @@
         .right_panel_search_result .kvp div {
             margin: 5px 0;
         }
+        #search_button {
+            margin: 2px 0 10px 0;
+        }
+        .warning {
+            color: red;
+            font-weight: bold;
+        }
         #status {
             font-size: 12px;
             line-height: 18px;
@@ -82,13 +89,50 @@
         // e.g. https://idr.openmicroscopy.org/searchengine/api/v1/
         const SEARCH_ENGINE_URL = "{{ search_engine_url }}";
 
-        // const dtypes = ["image", "dataset", "project", "screen", "plate", "well"];
+        async function searchValues() {
+            const dtypes = $("input[name='datatype']:checked").map(function() { return this.value; }).get();
+            const searchQuery = $("input[name='query']").val();
+            const useJwtToken = $("input[name='jwt_token']").prop('checked');
+            const dataSources = $("input[name='data_source']:checked").map(function() { return this.value; }).get();
+
+            // combine various searches under each key:value found.
+            let values = {};
+            for (const ds of dataSources) {
+                for (const resource_table of dtypes) {
+                    const response = await fetch(`${SEARCH_ENGINE_URL}resources/${resource_table}/searchvalues/?value=${encodeURIComponent(searchQuery)}&data_source=${ds}`, {
+                        method: "GET",
+                        headers: {
+                            "Content-Type": "application/json",
+                            "Authorization": useJwtToken ? `Bearer ${window.JWT_TOKEN}` : ""
+                        }
+                    });
+                    const data = await response.json();
+
+                    if (data.data) {
+                        let results = data.data.slice(0, 100);
+                        results.forEach(r => {
+                            let count = r[`Number of ${resource_table}s`];
+                            let id = `${r.Key}: ${r.Value}`;
+                            if (!values[id]) {
+                                values[id] = { count: 0 };
+                            }
+                            values[id].count += count;
+                        });
+                    }
+                    // Update html after each request
+                    let html = Object.entries(values).map(([id, v]) => `<div>${(id).escapeHTML()} (${v.count})</div>`).join("");
+                    $("#searchvalues").html("<hr><div>Similar values:</div>" + html);
+                }
+            }
+        }
 
         function doSearch() {
             const searchQuery = $("input[name='query']").val();
             console.log("doSearch() searchQuery", searchQuery);
             const useJwtToken = $("input[name='jwt_token']").prop('checked');
             const dataSources = $("input[name='data_source']:checked").map(function() { return this.value; }).get();
+            const operator = $("select[name='operator']").val();
+            $("#searchvalues").empty();
 
             if (dataSources.length === 0) {
                 alert("No data sources selected!");
@@ -107,6 +151,11 @@
             function updateStatus() {
                 $("div#status").html(`Completed ${completedRequests} of ${totalRequests} requests<br>Results found: ${resultCount}`);
                 if (completedRequests === totalRequests) {
+                    // Search done...
+                    if (operator === "equals") {
+                        // If the operator is "equals", we want to search for similar VALUES in case they were of interest...
+                        searchValues();
+                    }
                     $("#search_button").prop("disabled", false).val("Search");
                 }
             }
@@ -124,41 +173,18 @@
                 </thead>
                 <tbody></tbody>
             </table>`);
-            $("#autocomplete_keyvalues").empty();
 
             // First, let's check for matching or similar VALUES...
             // /api/v1/resources/image/searchvalues/?value=pax
             for (const ds of dataSources) {
-                for (const resource_table of dtypes) {
-                    fetch(`${SEARCH_ENGINE_URL}resources/${resource_table}/searchvalues/?value=${encodeURIComponent(searchQuery)}&data_source=${ds}`, {
-                        method: "GET",
-                        headers: {
-                            "Content-Type": "application/json",
-                            "Authorization": useJwtToken ? `Bearer ${window.JWT_TOKEN}` : ""
-                        }
-                    })
-                    .then(response => response.json())
-                    .then(data => {
-                        console.log(`Values for ${resource_table}:`, data);
-                        
-                        if (data.data) {
-                            let results = data.data.slice(0, 100);
-                            let html = results.map(r => {
-                                let count = r[`Number of ${resource_table}s`];
-                                return `<div>
-                                    ${r.Key}: ${r.Value} (${count} ${resource_table}s)
-                                </div>`;
-                            }).join("");
-                            $("#autocomplete_keyvalues").append(html);
-                        }
-                    });
-                }
-
-
-
                 // /searchengine//api/v1/resources/{resource_table}/search/
                 for (const resource_table of dtypes) {
-                    fetch(`${SEARCH_ENGINE_URL}resources/${resource_table}/search/?value=${encodeURIComponent(searchQuery)}&data_source=${ds}`, {
+                    const params = new URLSearchParams({
+                        value: searchQuery,
+                        data_source: ds,
+                        operator: operator
+                    }); 
+                    fetch(`${SEARCH_ENGINE_URL}resources/${resource_table}/search/?${params.toString()}`, {
                         method: "GET",
                         headers: {
                             "Content-Type": "application/json",
@@ -177,14 +203,20 @@
                             let html = results.map(r => {
                                 let thumb = resource_table == "image" ? `<img src="${r.thumb_url}" alt="Thumbnail" loading="lazy"/>` : ""; 
                                 // find keyval that matches the search query
-                                let matchingKeyVal = r.key_values?.find(kv => kv.value.toLowerCase() === searchQuery.toLowerCase());
+
+                                let matchingKeyVals = [];
+                                if (operator === "equals") {
+                                    matchingKeyVals = r.key_values.filter(kv => kv.value.toLowerCase() === searchQuery.toLowerCase());
+                                } else {
+                                    matchingKeyVals = r.key_values.filter(kv => kv.value.toLowerCase().includes(searchQuery.toLowerCase()));
+                                }
                                 let kvpHtml = r.key_values?.map(kv => `<div>${kv.name?.escapeHTML()}: ${kv.value?.escapeHTML()}</div>`).join("") || ""; 
                                 return `<tr class="result_row">
                                     <td class="thumb">
                                         ${thumb}
                                     </td>
                                     <td class="name">${(resource_table == "well" ? "WELL:" + r.id : r.name).escapeHTML()}</td>
-                                    <td>${(matchingKeyVal ? matchingKeyVal.name + ": " + matchingKeyVal.value : "").escapeHTML()}</td>
+                                    <td>${(matchingKeyVals.length > 0 ? matchingKeyVals.map(kv => kv.name + ": " + kv.value).join(", ") : "").escapeHTML()}</td>
                                     <td class="kvp" style="display:none">
                                         ${kvpHtml}
                                     </td>
@@ -246,8 +278,6 @@
             <input class="search" name="query" value="{{ search_query }}" size="35"/>
         </div>
 
-        <div id="autocomplete_keyvalues"></div>
-
         <div style="padding: 0 10px">
             <hr>
 
@@ -264,66 +294,32 @@
 
             <hr>
 
-            <label>Scope:</label>
-
-            <br>
-
-            In group:
-
-            <select name="searchGroup" id="searchGroup">
-                <option value="-1">All Groups</option>
-                {% for grp in myGroups %}
-                    <option value="{{ grp.id }}">{{ grp.getName }}</option>
-                {% endfor %}
-            </select>
-
-
-            <br>
-
-            Data owned by:
-
-            <!-- when 'All Groups' - can choose 'Me' or 'All users' -->
-            <select name="ownedBy" id="searchByGroupMember--1">
-                <option value="-1">All Users</option>
-                {% for user in myColleagues %}}
-                    <option value="{{ user.id }}" {% if user.id == search_default_user|default:ome.user.id %}selected="selected"{% endif %}>
-                        {{ user.getFullName|truncateafter:"50" }}
-                    </option>
-                {% endfor %}
-            </select>
-
-            <!-- for each group we can choose users - only show <select> for 1 group at a time -->
-            {% for grp in groups %}
-            <select name="ownedBy" id="searchByGroupMember-{{ grp.id }}">
-                <option value="-1">All Members</option>
-                {% for user in grp.leaders %}}
-                    <option value="{{ user.id }}" {% if user.id == search_default_user|default:ome.user.id %}selected="selected"{% endif %}>
-                        {{ user.getFullName|truncateafter:"50" }}
-                    </option>
-                {% endfor %}
-                {% for user in grp.colleagues %}}
-                    <option value="{{ user.id }}" {% if user.id == search_default_user|default:ome.user.id %}selected="selected"{% endif %}>
-                        {{ user.getFullName|truncateafter:"50" }}
-                    </option>
-                {% endfor %}
-            </select>
-            {% endfor %}
+            <label>Operator: 
+                <select name="operator">
+                    <option value="equals" selected>equals</option>
+                    <!-- <option value="not_equals">not equals</option> -->
+                    <option value="contains">contains</option>
+                    <!-- <option value="not_contains">not contains</option> -->
+                    <option value="in">in</option>
+                    <!-- <option value="not_in">not in</option> -->
+                </select>
+            </label>
 
             <hr>
-              <label>Data sources:</label>
-              <ul>
-              {% for ds in data_sources %}
-                  <li>
-                    <label>
-                      <input type="checkbox" name="data_source" value="{{ ds.name }}" checked />
-                      {{ ds.name }} ({% if ds.public %}public{% else %}private{% endif %})
-                    </label>
-                  </li>
-              {% endfor %}
-              {% if not data_sources %}
-                  <li>No data sources available</li>
-              {% endif %}
-              </ul>
+            <label>Data sources:</label>
+            <ul>
+            {% for ds in data_sources %}
+                <li>
+                <label>
+                    <input type="checkbox" name="data_source" value="{{ ds.name }}" checked />
+                    {{ ds.name }} ({% if ds.public %}public{% else %}private{% endif %})
+                </label>
+                </li>
+            {% endfor %}
+            {% if not data_sources %}
+                <li>No data sources available</li>
+            {% endif %}
+            </ul>
 
             <hr>
 
@@ -331,14 +327,19 @@
                 <label title="{{ jwt_token }}">
                     <input type="checkbox" name="jwt_token" checked />Use JWT Token
                 </label>
+            {% else %}
+                <div class="warning">No JWT Token available for private data sources</div>
             {% endif %}
+            <hr>
 
             <input id="search_button" type="submit" value="Search" />
 
-            <hr>
+            <hr style="clear: both;">
             <div id="status">
                 <!-- show loading status -->
             </div>
+
+            <div id="searchvalues"></div>
         </div>
 
     </form>
