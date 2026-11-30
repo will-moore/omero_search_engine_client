@@ -84,14 +84,23 @@ def handle_search(request, conn=None, **kwargs):
     # extract the token from the response
     jwt_token = response.json()["token"]
 
-    # response = requests.get(f"{SERVER}/searchengine/api/v1/resources/data_sources/")
-    # data_sources = response.json()
+    headers = {
+        "Authorization": f"Bearer {jwt_token}",
+        "Content-Type": "application/json",
+    }
+    response = requests.get(f"{SERVER}api/v1/resources/data_sources/", headers=headers)
+    data_sources = []
+    for key, info in response.json().items():
+        print(f"Data source: {key}, Info: {info}")
+        data_sources.append({"name": key, "public": info.get("Public", False)})
+    data_sources.sort(key=lambda x: x["name"])
 
     search_query = request.GET.get("search_query", "")
     # needed by the base template
     active_group = request.session.get("active_group") or conn.getEventContext().groupId
     context = {
         "search_engine_url": f"{SERVER}api/v1/",
+        "data_sources": data_sources,
         "jwt_token": jwt_token,
         "active_group": {'id': active_group},
         "search_query": search_query,

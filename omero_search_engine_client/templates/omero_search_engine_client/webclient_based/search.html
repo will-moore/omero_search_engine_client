@@ -81,6 +81,12 @@
         function doSearch() {
             const searchQuery = $("input[name='query']").val();
             const useJwtToken = $("input[name='jwt_token']").prop('checked');
+            const dataSources = $("input[name='data_source']:checked").map(function() { return this.value; }).get();
+            console.log("dataSources", dataSources);
+            if (dataSources.length === 0) {
+                alert("No data sources selected!");
+                return;
+            }
             console.log("searchQuery", searchQuery);
             // setup table for search results
             $("div#content_details").html(`<table id='dataTable' class='tablesorter'>
@@ -89,6 +95,7 @@
                         <th></th>
                         <th>Name</th>
                         <th>Match</th>
+                        <th>Data Source</th>
                     </tr>
                 </thead>
                 <tbody></tbody>
@@ -97,75 +104,78 @@
 
             // First, let's check for matching or similar VALUES...
             // /api/v1/resources/image/searchvalues/?value=pax
-            for (const resource_table of dtypes) {
-                let isChecked = $(`#searching_form input[value='${resource_table}s']`).prop('checked');
-                console.log(`isChecked for ${resource_table}:`, isChecked);
-                if (!isChecked) {
-                    continue;
+            for (const ds of dataSources) {
+                for (const resource_table of dtypes) {
+                    let isChecked = $(`#searching_form input[value='${resource_table}s']`).prop('checked');
+                    if (!isChecked) {
+                        continue;
+                    }
+                    fetch(`${SEARCH_ENGINE_URL}resources/${resource_table}/searchvalues/?value=${encodeURIComponent(searchQuery)}&data_source=${ds}`, {
+                        method: "GET",
+                        headers: {
+                            "Content-Type": "application/json",
+                            "Authorization": useJwtToken ? `Bearer ${window.JWT_TOKEN}` : ""
+                        }
+                    })
+                    .then(response => response.json())
+                    .then(data => {
+                        console.log(`Values for ${resource_table}:`, data);
+                        
+                        if (data.data) {
+                            let results = data.data.slice(0, 100);
+                            let html = results.map(r => {
+                                let count = r[`Number of ${resource_table}s`];
+                                return `<div>
+                                    ${r.Key}: ${r.Value} (${count} ${resource_table}s)
+                                </div>`;
+                            }).join("");
+                            $("#autocomplete_keyvalues").append(html);
+                        }
+                    });
                 }
-                fetch(`${SEARCH_ENGINE_URL}resources/${resource_table}/searchvalues/?value=${encodeURIComponent(searchQuery)}`, {
-                    method: "GET",
-                    headers: {
-                        "Content-Type": "application/json",
-                        "Authorization": useJwtToken ? `Bearer ${window.JWT_TOKEN}` : ""
-                    }
-                })
-                .then(response => response.json())
-                .then(data => {
-                    console.log(`Values for ${resource_table}:`, data);
-                    
-                    if (data.data) {
-                        let results = data.data.slice(0, 100);
-                        let html = results.map(r => {
-                            let count = r[`Number of ${resource_table}s`];
-                            return `<div>
-                                ${r.Key}: ${r.Value} (${count} ${resource_table}s)
-                            </div>`;
-                        }).join("");
-                        $("#autocomplete_keyvalues").append(html);
-                    }
-                });
-            }
 
 
-            // /searchengine//api/v1/resources/{resource_table}/search/
-            for (const resource_table of dtypes) {
-                let isChecked = $(`#searching_form input[value='${resource_table}s']`).prop('checked');
-                if (!isChecked) {
-                    continue;
+
+                // /searchengine//api/v1/resources/{resource_table}/search/
+                for (const resource_table of dtypes) {
+                    let isChecked = $(`#searching_form input[value='${resource_table}s']`).prop('checked');
+                    if (!isChecked) {
+                        continue;
+                    }
+                    fetch(`${SEARCH_ENGINE_URL}resources/${resource_table}/search/?value=${encodeURIComponent(searchQuery)}&data_source=${ds}`, {
+                        method: "GET",
+                        headers: {
+                            "Content-Type": "application/json",
+                            "Authorization": useJwtToken ? `Bearer ${window.JWT_TOKEN}` : ""
+                        }
+                    })
+                    .then(response => response.json())
+                    .then(data => {
+                        console.log(`Results for ${resource_table}:`, data);
+
+                        if (data?.results?.results) {
+                            let results = data.results.results.slice(0, 1000);
+                            let html = results.map(r => {
+                                let thumb = resource_table == "image" ? `<img src="${r.thumb_url}" alt="Thumbnail" loading="lazy"/>` : ""; 
+                                // find keyval that matches the search query
+                                let matchingKeyVal = r.key_values?.find(kv => kv.value.toLowerCase() === searchQuery.toLowerCase());
+                                let kvpHtml = r.key_values?.map(kv => `<div>${kv.name?.escapeHTML()}: ${kv.value?.escapeHTML()}</div>`).join("") || ""; 
+                                return `<tr class="result_row">
+                                    <td class="thumb">
+                                        ${thumb}
+                                    </td>
+                                    <td class="name">${(resource_table == "well" ? "WELL:" + r.id : r.name).escapeHTML()}</td>
+                                    <td>${(matchingKeyVal ? matchingKeyVal.name + ": " + matchingKeyVal.value : "").escapeHTML()}</td>
+                                    <td class="kvp" style="display:none">
+                                        ${kvpHtml}
+                                    </td>
+                                    <td>${ds}</td>
+                                </tr>`
+                            }).join("");
+                            $("div#content_details tbody").append(html);
+                        }
+                    });
                 }
-                fetch(`${SEARCH_ENGINE_URL}resources/${resource_table}/search/?value=${encodeURIComponent(searchQuery)}`, {
-                    method: "GET",
-                    headers: {
-                        "Content-Type": "application/json",
-                        "Authorization": useJwtToken ? `Bearer ${window.JWT_TOKEN}` : ""
-                    }
-                })
-                .then(response => response.json())
-                .then(data => {
-                    console.log(`Results for ${resource_table}:`, data);
-
-                    if (data?.results?.results) {
-                        let results = data.results.results.slice(0, 1000);
-                        let html = results.map(r => {
-                            let thumb = resource_table == "image" ? `<img src="${r.thumb_url}" alt="Thumbnail" loading="lazy"/>` : ""; 
-                            // find keyval that matches the search query
-                            let matchingKeyVal = r.key_values?.find(kv => kv.value.toLowerCase() === searchQuery.toLowerCase());
-                            let kvpHtml = r.key_values?.map(kv => `<div>${kv.name?.escapeHTML()}: ${kv.value?.escapeHTML()}</div>`).join("") || ""; 
-                            return `<tr class="result_row">
-                                <td class="thumb">
-                                    ${thumb}
-                                </td>
-                                <td class="name">${(resource_table == "well" ? "WELL:" + r.id : r.name).escapeHTML()}</td>
-                                <td>${(matchingKeyVal ? matchingKeyVal.name + ": " + matchingKeyVal.value : "").escapeHTML()}</td>
-                                <td class="kvp" style="display:none">
-                                    ${kvpHtml}
-                                </td>
-                            </tr>`
-                        }).join("");
-                        $("div#content_details tbody").append(html);
-                    }
-                });
             }
         }
 
@@ -278,6 +288,22 @@
                 {% endfor %}
             </select>
             {% endfor %}
+
+            <hr>
+              <label>Data sources:</label>
+              <ul>
+              {% for ds in data_sources %}
+                  <li>
+                    <label for="data_source_{{ ds.name }}">
+                      <input type="checkbox" name="data_source" value="{{ ds.name }}" checked />
+                      {{ ds.name }} ({% if ds.public %}public{% else %}private{% endif %})
+                    </label>
+                  </li>
+              {% endfor %}
+              {% if not data_sources %}
+                  <li>No data sources available</li>
+              {% endif %}
+              </ul>
 
             <hr>
 
