@@ -49,6 +49,8 @@
             display: flex;
             flex-direction: row;
             gap: 5px;
+            overflow: auto;
+            max-height: 50px;
         }
         .right_panel_search_result {
             margin: 15px;
@@ -60,6 +62,10 @@
         }
         .right_panel_search_result .kvp div {
             margin: 5px 0;
+        }
+        #status {
+            font-size: 12px;
+            line-height: 18px;
         }
     </style>
 {% endblock %}
@@ -76,18 +82,36 @@
         // e.g. https://idr.openmicroscopy.org/searchengine/api/v1/
         const SEARCH_ENGINE_URL = "{{ search_engine_url }}";
 
-        const dtypes = ["image", "dataset", "project", "screen", "plate", "well"];
+        // const dtypes = ["image", "dataset", "project", "screen", "plate", "well"];
 
         function doSearch() {
             const searchQuery = $("input[name='query']").val();
+            console.log("doSearch() searchQuery", searchQuery);
             const useJwtToken = $("input[name='jwt_token']").prop('checked');
             const dataSources = $("input[name='data_source']:checked").map(function() { return this.value; }).get();
-            console.log("dataSources", dataSources);
+
             if (dataSources.length === 0) {
                 alert("No data sources selected!");
                 return;
             }
-            console.log("searchQuery", searchQuery);
+
+            // Disable search button while searching
+            $("#search_button").prop("disabled", true).val("Searching...");
+
+            const dtypes = $("input[name='datatype']:checked").map(function() { return this.value; }).get();
+            console.log("dtypes", dtypes);
+            const totalRequests = dataSources.length * dtypes.length;
+            let completedRequests = 0;
+            let resultCount = 0;
+
+            function updateStatus() {
+                $("div#status").html(`Completed ${completedRequests} of ${totalRequests} requests<br>Results found: ${resultCount}`);
+                if (completedRequests === totalRequests) {
+                    $("#search_button").prop("disabled", false).val("Search");
+                }
+            }
+            updateStatus();
+
             // setup table for search results
             $("div#content_details").html(`<table id='dataTable' class='tablesorter'>
                 <thead>
@@ -106,10 +130,6 @@
             // /api/v1/resources/image/searchvalues/?value=pax
             for (const ds of dataSources) {
                 for (const resource_table of dtypes) {
-                    let isChecked = $(`#searching_form input[value='${resource_table}s']`).prop('checked');
-                    if (!isChecked) {
-                        continue;
-                    }
                     fetch(`${SEARCH_ENGINE_URL}resources/${resource_table}/searchvalues/?value=${encodeURIComponent(searchQuery)}&data_source=${ds}`, {
                         method: "GET",
                         headers: {
@@ -138,10 +158,6 @@
 
                 // /searchengine//api/v1/resources/{resource_table}/search/
                 for (const resource_table of dtypes) {
-                    let isChecked = $(`#searching_form input[value='${resource_table}s']`).prop('checked');
-                    if (!isChecked) {
-                        continue;
-                    }
                     fetch(`${SEARCH_ENGINE_URL}resources/${resource_table}/search/?value=${encodeURIComponent(searchQuery)}&data_source=${ds}`, {
                         method: "GET",
                         headers: {
@@ -152,9 +168,12 @@
                     .then(response => response.json())
                     .then(data => {
                         console.log(`Results for ${resource_table}:`, data);
+                        completedRequests++;
 
                         if (data?.results?.results) {
-                            let results = data.results.results.slice(0, 1000);
+                            resultCount += data.results.size;
+                            // Results is only 1st page (up to 1000 items). No pagination support yet.
+                            let results = data.results.results;
                             let html = results.map(r => {
                                 let thumb = resource_table == "image" ? `<img src="${r.thumb_url}" alt="Thumbnail" loading="lazy"/>` : ""; 
                                 // find keyval that matches the search query
@@ -174,6 +193,7 @@
                             }).join("");
                             $("div#content_details tbody").append(html);
                         }
+                        updateStatus();
                     });
                 }
             }
@@ -234,12 +254,12 @@
             <label id="criteria">Search for:</label>
 
             <ul class="criteria">
-                <li><input type="checkbox" name="datatype" value="images" CHECKED />{% trans "Images" %}</li>
-                <li><input type="checkbox" name="datatype" value="datasets" CHECKED />{% trans "Datasets" %}</li>
-                <li><input type="checkbox" name="datatype" value="projects" CHECKED />{% trans "Projects" %}</li>
-                <li><input type="checkbox" name="datatype" value="wells" CHECKED />{% trans "Wells" %}</li>
-                <li><input type="checkbox" name="datatype" value="plates" CHECKED />{% trans "Plates" %}</li>
-                <li><input type="checkbox" name="datatype" value="screens" CHECKED />{% trans "Screens" %}</li>
+                <li><input type="checkbox" name="datatype" value="image" CHECKED />{% trans "Images" %}</li>
+                <li><input type="checkbox" name="datatype" value="dataset" CHECKED />{% trans "Datasets" %}</li>
+                <li><input type="checkbox" name="datatype" value="project" CHECKED />{% trans "Projects" %}</li>
+                <li><input type="checkbox" name="datatype" value="well" CHECKED />{% trans "Wells" %}</li>
+                <li><input type="checkbox" name="datatype" value="plate" CHECKED />{% trans "Plates" %}</li>
+                <li><input type="checkbox" name="datatype" value="screen" CHECKED />{% trans "Screens" %}</li>
             </ul>
 
             <hr>
@@ -294,7 +314,7 @@
               <ul>
               {% for ds in data_sources %}
                   <li>
-                    <label for="data_source_{{ ds.name }}">
+                    <label>
                       <input type="checkbox" name="data_source" value="{{ ds.name }}" checked />
                       {{ ds.name }} ({% if ds.public %}public{% else %}private{% endif %})
                     </label>
@@ -314,6 +334,11 @@
             {% endif %}
 
             <input id="search_button" type="submit" value="Search" />
+
+            <hr>
+            <div id="status">
+                <!-- show loading status -->
+            </div>
         </div>
 
     </form>
