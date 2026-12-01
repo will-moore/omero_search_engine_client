@@ -93,8 +93,13 @@
 
         window.JWT_TOKEN = "{{ jwt_token }}";
 
+        
+
         // e.g. https://idr.openmicroscopy.org/searchengine/api/v1/
         const SEARCH_ENGINE_URL = "{{ search_engine_url }}";
+
+        // AbortController for managing fetch requests
+        let searchAbortController = new AbortController();
 
         // extra searchvalues we do at the end, to check for similar values
         async function searchValues() {
@@ -113,7 +118,8 @@
                         headers: {
                             "Content-Type": "application/json",
                             "Authorization": useJwtToken ? `Bearer ${window.JWT_TOKEN}` : ""
-                        }
+                        },
+                        signal: searchAbortController.signal
                     });
                     const data = await response.json();
 
@@ -153,6 +159,10 @@
         }
 
         function doSearch() {
+            // Abort any previous search requests
+            searchAbortController.abort();
+            searchAbortController = new AbortController();
+
             const searchQuery = $("input[name='query']").val();
             const searchKey = $("input[name='key']").val().trim();
             const useJwtToken = $("input[name='jwt_token']").prop('checked');
@@ -218,7 +228,8 @@
                         headers: {
                             "Content-Type": "application/json",
                             "Authorization": useJwtToken ? `Bearer ${window.JWT_TOKEN}` : ""
-                        }
+                        },
+                        signal: searchAbortController.signal
                     })
                     .then(response => response.json())
                     .then(data => {
@@ -255,6 +266,11 @@
                             $("div#content_details tbody").append(html);
                         }
                         updateStatus();
+                    })
+                    .catch(error => {
+                        if (error.name !== 'AbortError') {
+                            console.error('Fetch error:', error);
+                        }
                     });
                 }
             }
