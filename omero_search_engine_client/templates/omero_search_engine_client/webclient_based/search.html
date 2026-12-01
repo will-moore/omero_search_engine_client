@@ -148,7 +148,6 @@
                             (${result.count})
                         </a></div>`;
                     }
-                    console.log("Updating HTML with search results for", searchQuery);
                     // Update html after each request
                     let sameHtml = Object.values(sameValues).map(toHtml(false)).join("");
                     $("#otherKeys").html(`<label>Search for "${searchQuery.escapeHTML()}" with specific Key:</label>` + sameHtml);
@@ -181,14 +180,12 @@
             $("#search_button").prop("disabled", true).val("Searching...");
 
             const dtypes = $("input[name='datatype']:checked").map(function() { return this.value; }).get();
-            console.log("dtypes", dtypes);
             const totalRequests = dataSources.length * dtypes.length;
             let completedRequests = 0;
             let resultCount = 0;
 
             function updateStatus() {
                 $("div#status").html(`Completed ${completedRequests} of ${totalRequests} requests<br>Results found: ${resultCount}`);
-                console.log(`updateStatus ${completedRequests} of ${totalRequests} requests`);
                 if (completedRequests === totalRequests) {
                     // Search done... Now we do meta search for similar keys/values
                     searchValues();
@@ -233,7 +230,6 @@
                     })
                     .then(response => response.json())
                     .then(data => {
-                        console.log(`Results for ${resource_table}:`, data);
                         completedRequests++;
 
                         if (data?.results?.results) {
@@ -294,7 +290,6 @@
                 // delegate clicks on result rows to handle selection or preview
                 $("div#content_details").on("click", "tr.result_row", function() {
                     $("div#content_details tr.result_row").removeClass("ui-selected");
-                    console.log("Result row clicked", this);
                     $(this).addClass("ui-selected");
 
                     // Show kvp in right panel
@@ -311,7 +306,6 @@
                 // delegate clicks on alternative search results
                 $("div#alternativeSearches").on("click", "a.altSearch", function(event) {
                     event.preventDefault();
-                    console.log("Alt serarch clicked", this);
                     let key = $(this).data("key");
                     let value = $(this).data("value");
 
@@ -341,6 +335,16 @@
                     <input class="search" name="query" value="{{ search_query }}" />
                 </div>
             </div>
+            <label>Operator: 
+                <select name="operator">
+                    <option value="equals" selected>equals</option>
+                    <!-- <option value="not_equals">not equals</option> -->
+                    <option value="contains">contains</option>
+                    <!-- <option value="not_contains">not contains</option> -->
+                    <option value="in">in</option>
+                    <!-- <option value="not_in">not in</option> -->
+                </select>
+            </label>
         </div>
 
         <div style="padding: 0 10px">
@@ -356,19 +360,6 @@
                 <li><input type="checkbox" name="datatype" value="plate" CHECKED />{% trans "Plates" %}</li>
                 <li><input type="checkbox" name="datatype" value="screen" CHECKED />{% trans "Screens" %}</li>
             </ul>
-
-            <hr>
-
-            <label>Operator: 
-                <select name="operator">
-                    <option value="equals" selected>equals</option>
-                    <!-- <option value="not_equals">not equals</option> -->
-                    <option value="contains">contains</option>
-                    <!-- <option value="not_contains">not contains</option> -->
-                    <option value="in">in</option>
-                    <!-- <option value="not_in">not in</option> -->
-                </select>
-            </label>
 
             <hr>
             <label>Data sources:</label>
