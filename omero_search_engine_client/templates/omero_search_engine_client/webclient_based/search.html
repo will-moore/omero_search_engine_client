@@ -29,12 +29,19 @@
     <link rel="stylesheet" href="{% static "3rdparty/jquery.tablesorter-2.0.3/jquery.tablesorter.css" %}" type="text/css" media="screen"/>
 
     <style type="text/css">
-        /* .result_row {
+        .search_panel .row {
             display: flex;
+            flex-direction: row;
             align-items: center;
-            margin: 5px;
             gap: 5px;
-        } */
+        }
+        .search_panel .row>* {
+            flex: 1 1 100px;
+        }
+        .search_panel .row input {
+            width: 100%;
+            box-sizing: border-box;
+        }
         .result_row .thumb {
             width: 50px;
             height: 50px;
@@ -128,7 +135,7 @@
 
         function doSearch() {
             const searchQuery = $("input[name='query']").val();
-            console.log("doSearch() searchQuery", searchQuery);
+            const searchKey = $("input[name='key']").val().trim();
             const useJwtToken = $("input[name='jwt_token']").prop('checked');
             const dataSources = $("input[name='data_source']:checked").map(function() { return this.value; }).get();
             const operator = $("select[name='operator']").val();
@@ -183,7 +190,10 @@
                         value: searchQuery,
                         data_source: ds,
                         operator: operator
-                    }); 
+                    });
+                    if (searchKey.length > 0) {
+                        params.append("key", searchKey);
+                    }
                     fetch(`${SEARCH_ENGINE_URL}resources/${resource_table}/search/?${params.toString()}`, {
                         method: "GET",
                         headers: {
@@ -274,8 +284,16 @@
     <form id="searching_form" class="search_panel standard_form" action="{% url 'load_searching' 'form' %}">
 
         <div class="search_panel_header">
-            <label for="query">{% trans "Search" %}:</label>
-            <input class="search" name="query" value="{{ search_query }}" size="35"/>
+            <div class="row">
+                <div>
+                    <label for="query">Key (optional):</label>
+                    <input name="key" placeholder="All Keys" />
+                </div>
+                <div>
+                    <label for="query">Value:</label>
+                    <input class="search" name="query" value="{{ search_query }}" />
+                </div>
+            </div>
         </div>
 
         <div style="padding: 0 10px">
