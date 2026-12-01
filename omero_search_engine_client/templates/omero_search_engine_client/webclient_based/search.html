@@ -77,7 +77,7 @@
             color: red;
             font-weight: bold;
         }
-        #status {
+        #status, #otherKeys, #searchvalues {
             font-size: 12px;
             line-height: 18px;
         }
@@ -96,14 +96,16 @@
         // e.g. https://idr.openmicroscopy.org/searchengine/api/v1/
         const SEARCH_ENGINE_URL = "{{ search_engine_url }}";
 
+        // extra searchvalues we do at the end, to check for similar values
         async function searchValues() {
             const dtypes = $("input[name='datatype']:checked").map(function() { return this.value; }).get();
             const searchQuery = $("input[name='query']").val();
             const useJwtToken = $("input[name='jwt_token']").prop('checked');
             const dataSources = $("input[name='data_source']:checked").map(function() { return this.value; }).get();
 
-            // combine various searches under each key:value found.
-            let values = {};
+            // combine various searches under each "key:value" found.
+            let similarValues = {};
+            let sameValues = {};
             for (const ds of dataSources) {
                 for (const resource_table of dtypes) {
                     const response = await fetch(`${SEARCH_ENGINE_URL}resources/${resource_table}/searchvalues/?value=${encodeURIComponent(searchQuery)}&data_source=${ds}`, {
@@ -120,15 +122,32 @@
                         results.forEach(r => {
                             let count = r[`Number of ${resource_table}s`];
                             let id = `${r.Key}: ${r.Value}`;
-                            if (!values[id]) {
-                                values[id] = { count: 0 };
+                            if (r.Value === searchQuery) {
+                                if (!sameValues[id]) {
+                                    sameValues[id] = { count: 0, key: r.Key, value: r.Value };
+                                }
+                                sameValues[id].count += count;
+                            } else {
+                                if (!similarValues[id]) {
+                                    similarValues[id] = { count: 0, key: r.Key, value: r.Value };
+                                }
+                                similarValues[id].count += count;
                             }
-                            values[id].count += count;
                         });
                     }
+                    function toHtml(showValue) {
+                        return result => `<div><a href="#" class="altSearch" data-key="${(result.key).escapeHTML()}" data-value="${(result.value).escapeHTML()}">
+                            ${(result.key).escapeHTML()}
+                            ${showValue ? ": " + (result.value).escapeHTML(): ""}
+                            (${result.count})
+                        </a></div>`;
+                    }
+                    console.log("Updating HTML with search results for", searchQuery);
                     // Update html after each request
-                    let html = Object.entries(values).map(([id, v]) => `<div>${(id).escapeHTML()} (${v.count})</div>`).join("");
-                    $("#searchvalues").html("<hr><div>Similar values:</div>" + html);
+                    let sameHtml = Object.values(sameValues).map(toHtml(false)).join("");
+                    $("#otherKeys").html(`<label>Search for "${searchQuery.escapeHTML()}" with specific Key:</label>` + sameHtml);
+                    let html = Object.values(similarValues).map(toHtml(true)).join("");
+                    $("#searchvalues").html(`<label>Search for values similar to "${searchQuery.escapeHTML()}":</label>` + html);
                 }
             }
         }
@@ -139,7 +158,9 @@
             const useJwtToken = $("input[name='jwt_token']").prop('checked');
             const dataSources = $("input[name='data_source']:checked").map(function() { return this.value; }).get();
             const operator = $("select[name='operator']").val();
+            // clear previous search results
             $("#searchvalues").empty();
+            $("#otherKeys").empty();
 
             if (dataSources.length === 0) {
                 alert("No data sources selected!");
@@ -157,12 +178,10 @@
 
             function updateStatus() {
                 $("div#status").html(`Completed ${completedRequests} of ${totalRequests} requests<br>Results found: ${resultCount}`);
+                console.log(`updateStatus ${completedRequests} of ${totalRequests} requests`);
                 if (completedRequests === totalRequests) {
-                    // Search done...
-                    if (operator === "equals") {
-                        // If the operator is "equals", we want to search for similar VALUES in case they were of interest...
-                        searchValues();
-                    }
+                    // Search done... Now we do meta search for similar keys/values
+                    searchValues();
                     $("#search_button").prop("disabled", false).val("Search");
                 }
             }
@@ -272,6 +291,18 @@
                         </div>
                     `);
                 });
+
+                // delegate clicks on alternative search results
+                $("div#alternativeSearches").on("click", "a.altSearch", function(event) {
+                    event.preventDefault();
+                    console.log("Alt serarch clicked", this);
+                    let key = $(this).data("key");
+                    let value = $(this).data("value");
+
+                    $("input[name='key']").val(key);
+                    $("input[name='query']").val(value);
+                    doSearch();
+                });
         });
     </script>
 
@@ -357,7 +388,11 @@
                 <!-- show loading status -->
             </div>
 
-            <div id="searchvalues"></div>
+            <hr/>
+            <div id="alternativeSearches">
+                <div id="otherKeys"></div>
+                <div id="searchvalues"></div>
+            </div>
         </div>
 
     </form>
