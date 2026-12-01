@@ -49,7 +49,7 @@ function download_query() {
     var file_container = document.createElement("a");
     file_container.setAttribute(
       "href",
-      "data:text/plain;charset=utf-8," + encodeURIComponent(query)
+      "data:text/plain;charset=utf-8," + encodeURIComponent(query),
     );
     file_container.setAttribute("download", filename);
 
@@ -248,7 +248,7 @@ function displayResults(data, new_data = true) {
   }
   if (new_data) set_global_variables(data);
   // columnDefs = data["columns_def"];
-  columnDefs = ["name", "dataset_id", "data_source"]
+  columnDefs = ["name", "dataset_id", "data_source"];
   // extend_url = data["extend_url"];
   // names_ids = data["names_ids"];
   for (i in data["columns_def"]) {
@@ -259,10 +259,14 @@ function displayResults(data, new_data = true) {
 
   results = data["results"]["results"];
 
-  let html = results.map(r => `<div>
+  let html = results
+    .map(
+      (r) => `<div>
     ${r.name} Dataset: ${r.dataset_id} Data Source: ${r.data_source}
     <a href="${window.WEBCLIENT_URL}?show=image-${r.id}" target="_blank">Image ID: ${r.id}</a>
-  </div>`).join("");
+  </div>`,
+    )
+    .join("");
   document.getElementById("myGrid_2").innerHTML = html;
   return;
 
@@ -355,7 +359,7 @@ var filterParams = {
     var cellDate = new Date(
       Number(dateParts[2]),
       Number(dateParts[1]) - 1,
-      Number(dateParts[0])
+      Number(dateParts[0]),
     );
 
     if (filterLocalDateAtMidnight.getTime() === cellDate.getTime()) {
@@ -425,9 +429,9 @@ return;
 */
 
   headers = {
-    "Authorization": `Bearer ${window.JWT_TOKEN }`,
-  }
-  console.log("headers", headers)
+    Authorization: `Bearer ${window.JWT_TOKEN}`,
+  };
+  console.log("headers", headers);
 
   //alert(submitqueryurl);
   $.ajax({
@@ -637,15 +641,15 @@ function setFieldValues(data = null) {
     if (!val || val.length < 2) return [];
     else if (val.length === 2)
       return current_value.filter((x) =>
-        x.toLowerCase().startsWith(val.toLowerCase())
+        x.toLowerCase().startsWith(val.toLowerCase()),
       );
     else
       return current_value.filter((x) =>
-        x.toLowerCase().includes(val.toLowerCase())
+        x.toLowerCase().includes(val.toLowerCase()),
       );
   } else {
     return current_value.filter((x) =>
-      x.toLowerCase().includes(val.toLowerCase())
+      x.toLowerCase().includes(val.toLowerCase()),
     );
   }
 }
@@ -727,7 +731,7 @@ Query the search engine using the resourse attribute, when the user double click
     url =
       SEARCH_ENGINE_URL +
       `resources/${encodeURIComponent(
-        resource
+        resource,
       )}/searchvaluesusingkey/?key=${encodeURIComponent(key)}`;
     fetch(url).then(function (response) {
       {
@@ -835,7 +839,7 @@ $(function () {
     // If no OR rows left in this 'AND' clause...
     console.log(
       `$(".search_or_row", $clause).length`,
-      $(".search_or_row", $clause).length
+      $(".search_or_row", $clause).length,
     );
     if ($(".search_or_row", $clause).length === 0) {
       let $and = $clause.prev();
@@ -1090,7 +1094,7 @@ function display_value_search_results(results, resource) {
     //results["total_number_of_images"], results["total_number_of_buckets"]
     if (resource == "all")
       $("#total_number_in_buckets").text(
-        "Number of buckets: " + results.total_number_of_buckets
+        "Number of buckets: " + results.total_number_of_buckets,
       );
     else {
       $("#total_number_in_buckets").text(
@@ -1099,7 +1103,7 @@ function display_value_search_results(results, resource) {
           ", Total number of " +
           resource +
           "s: " +
-          results["total_number"]
+          results["total_number"],
       );
     }
   } else {
@@ -1107,7 +1111,7 @@ function display_value_search_results(results, resource) {
   }
   $("body").removeClass("wait");
   var attributebrwoserTab = document.querySelector(
-    "#tabs  #attributebrwoser_nav a"
+    "#tabs  #attributebrwoser_nav a",
   );
   var tab = new bootstrap.Tab(attributebrwoserTab);
   tab.show();
@@ -1128,7 +1132,7 @@ $("#value_field_search_only").on("click", function (event) {
   let url =
     SEARCH_ENGINE_URL +
     `resources/${encodeURIComponent(
-      resource
+      resource,
     )}/searchvalues/?value=${encodeURIComponent(value)}`;
   fetch(url).then(function (response) {
     {
@@ -1277,12 +1281,12 @@ function set_columns_selection(checked) {
       if (checked == true)
         ag_grid.gridOptions.columnApi.setColumnsVisible(
           [column["field"]],
-          false
+          false,
         );
       else
         ag_grid.gridOptions.columnApi.setColumnsVisible(
           [column["field"]],
-          true
+          true,
         );
     }
   });
