@@ -29,6 +29,17 @@
     <link rel="stylesheet" href="{% static "3rdparty/jquery.tablesorter-2.0.3/jquery.tablesorter.css" %}" type="text/css" media="screen"/>
 
     <style type="text/css">
+        #group_user_selection {
+            display: flex;
+            flex-direction: row;
+            gap: 126px;    /* hard-coded to align text with right of the search panel */
+            vertical-align: middle;
+            align-items: center;
+            padding-left: 10px;
+        }
+        #group_user_selection a {
+            color: inherit;
+        }
         .search_panel .row {
             display: flex;
             flex-direction: row;
@@ -274,6 +285,13 @@
 
         $(document).ready(function() 
             {
+                // Show text above left panel. NB: template doesn't provide a direct way to insert text here, so we use jQuery to set the HTML content.
+                let searchUrl = "{% url 'load_template' 'search' %}";
+                $("#group_user_selection").html(`
+                  <div style="font-size: 16px">SearchEngine</div>
+                  <a href="${searchUrl}">webclient search page</a>
+                  <div style="flex: 1;"></div>`);
+
                 {% if search_query %}
                     // query field is already populated with init.query
                     // $("#searching_form").trigger('submit');
