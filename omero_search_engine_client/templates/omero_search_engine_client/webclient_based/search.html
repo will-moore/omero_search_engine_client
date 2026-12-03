@@ -108,6 +108,7 @@
 
         // e.g. https://idr.openmicroscopy.org/searchengine/api/v1/
         const SEARCH_ENGINE_URL = "{{ search_engine_url }}";
+        const WEBCLIENT_URL = "{% url 'webindex' %}";
 
         // AbortController for managing fetch requests
         let searchAbortController = new AbortController();
@@ -253,7 +254,8 @@
                             // Results is only 1st page (up to 1000 items). No pagination support yet.
                             let results = data.results.results;
                             let html = results.map(r => {
-                                let thumb = resource_table == "image" ? `<img src="${r.thumb_url}" alt="Thumbnail" loading="lazy"/>` : ""; 
+                                // Use thumb_url if provided (e.g. for public data_sources), otherwise assume image is accessible via webclient render_thumbnail URL.
+                                let thumb = resource_table == "image" ? `<img src="${r.thumb_url || WEBCLIENT_URL + "render_thumbnail/" + r.id}" alt="Thumbnail" loading="lazy"/>` : ""; 
                                 // find keyval that matches the search query
 
                                 let matchingKeyVals = [];
