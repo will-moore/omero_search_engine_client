@@ -112,6 +112,9 @@
         // AbortController for managing fetch requests
         let searchAbortController = new AbortController();
 
+        const GROUPS_BY_ID = {};
+        const USERS_BY_ID = {};
+
         // extra searchvalues we do at the end, to check for similar values
         async function searchValues() {
             const dtypes = $("input[name='datatype']:checked").map(function() { return this.value; }).get();
@@ -213,6 +216,8 @@
                         <th>Name</th>
                         <th>Match</th>
                         <th>Data Source</th>
+                        <th>Group</th>
+                        <th>Owner</th>
                     </tr>
                 </thead>
                 <tbody></tbody>
@@ -268,6 +273,8 @@
                                         ${kvpHtml}
                                     </td>
                                     <td>${ds}</td>
+                                    <td>${GROUPS_BY_ID[r.group_id]?.name || r.group_id} (${GROUPS_BY_ID[r.group_id]?.perms || "--"})</td>
+                                    <td>${USERS_BY_ID[r.owner_id]?.name || r.owner_id}</td>
                                 </tr>`
                             }).join("");
                             $("div#content_details tbody").append(html);
@@ -285,6 +292,18 @@
 
         $(document).ready(function() 
             {
+                // populate group and user lists from the template context
+                $(".group_id").each(function() {
+                    let groupId = $(this).data("id");
+                    let groupName = $(this).data("name");
+                    let groupPerms = $(this).data("perms");
+                    GROUPS_BY_ID[groupId] = { name: groupName, perms: groupPerms };
+                });
+                $(".user_id").each(function() {
+                    let userId = $(this).data("id");
+                    let userName = $(this).data("name");
+                    USERS_BY_ID[userId] = { name: userName };
+                });
                 // Show text above left panel. NB: template doesn't provide a direct way to insert text here, so we use jQuery to set the HTML content.
                 let searchUrl = "{% url 'load_template' 'search' %}";
                 $("#group_user_selection").html(`
@@ -338,8 +357,17 @@
 
 {% block left %}
 
-<div id="searching">
+<!-- Safely convert JSON data for groups and users to populate JavaScript objects -->
+<ul style="display: none;">
+    {% for group_id, group in groups_by_id.items %}
+        <li class="group_id" data-id="{{ group_id }}" data-name="{{ group.name }}" data-perms="{{ group.perms }}">{{ group.name }} ({{ group.perms }})</li>
+    {% endfor %}
+    {% for user_id, user in users_by_id.items %}
+        <li class="user_id" data-id="{{ user_id }}" data-name="{{ user.name }}">{{ user.name }}</li>
+    {% endfor %}
+</ul>
 
+<div id="searching">
     <form id="searching_form" class="search_panel standard_form" action="{% url 'load_searching' 'form' %}">
 
         <div class="search_panel_header">
@@ -385,7 +413,8 @@
             {% for ds in data_sources %}
                 <li>
                 <label>
-                    <input type="checkbox" name="data_source" value="{{ ds.name }}" checked />
+                    <!-- Initially only "private" data sources are checked -->
+                    <input type="checkbox" name="data_source" value="{{ ds.name }}" {% if not ds.public %}checked{% endif %} />
                     {{ ds.name }} ({% if ds.public %}public{% else %}private{% endif %})
                 </label>
                 </li>

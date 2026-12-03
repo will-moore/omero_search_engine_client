@@ -77,6 +77,25 @@ def handle_search(request, conn=None, **kwargs):
     session_id = conn._getSessionId()
     auth_url = f"{SERVER}auth/login"
 
+    # Load user's groups so we can understand group and user IDs in search results
+    myGroups = list(conn.getGroupsMemberOf())
+    groups_by_id = {}
+    users_by_id = {}
+    for grp in myGroups:
+        perms = "private"
+        if grp.getDetails().getPermissions().isGroupWrite():
+            perms = "public"
+        elif grp.getDetails().getPermissions().isGroupAnnotate():
+            perms = "read-annotate"
+        elif grp.getDetails().getPermissions().isGroupRead():
+            perms = "read-only"
+        else:
+            perms = "private"
+        groups_by_id[grp.id] = {"name": grp.getName(), "perms": perms}
+        for leadersExp in grp.groupSummary():
+            for exp in leadersExp:
+                users_by_id[exp.id] = {"name": exp.getFullName()}
+    
     # FIXME: Currently hardcoding the data source as "nightshade" for authentication
     data = {"session_id": session_id, "data_source": "nightshade"}
     response = requests.post(auth_url, json=data)
@@ -103,6 +122,8 @@ def handle_search(request, conn=None, **kwargs):
     # needed by the base template
     active_group = request.session.get("active_group") or conn.getEventContext().groupId
     context = {
+        "groups_by_id": groups_by_id,
+        "users_by_id": users_by_id,
         "search_engine_url": f"{SERVER}api/v1/",
         "data_sources": data_sources,
         "jwt_token": jwt_token,
