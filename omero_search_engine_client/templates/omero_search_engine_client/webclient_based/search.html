@@ -92,6 +92,11 @@
             font-size: 12px;
             line-height: 18px;
         }
+        #dataTable th {
+            position: sticky;
+            top: 0;
+            border: none;  /* remove border for sticky header */
+        }
     </style>
 {% endblock %}
 
@@ -104,6 +109,13 @@
 
         window.JWT_TOKEN = "{{ jwt_token }}";
 
+        // searchengine uses these for various fields on a "resource" (`image`, 'dataset', 'project', etc.)
+        const FIELDS = {
+            "resource:attribute:name": "Name",
+            "resource:attribute:description": "Description",
+            "resource:annotation:tag": "Tag",
+            "resource:annotation:comment": "Comment"
+        }
         
 
         // e.g. https://idr.openmicroscopy.org/searchengine/api/v1/
@@ -170,11 +182,14 @@
                         });
                     }
                     function toHtml(showValue) {
-                        return result => `<div><a href="#" class="altSearch" data-key="${(result.key).escapeHTML()}" data-value="${(result.value).escapeHTML()}">
-                            ${(result.key).escapeHTML()}
-                            ${showValue ? ": " + (result.value).escapeHTML(): ""}
-                            (${result.count})
-                        </a></div>`;
+                        return result => {
+                            let displayKey = FIELDS[result.key] ? FIELDS[result.key] : result.key;
+                            return `<div><a href="#" class="altSearch" data-key="${(result.key).escapeHTML()}" data-value="${(result.value).escapeHTML()}">
+                                ${displayKey.escapeHTML()}
+                                ${showValue ? ": " + (result.value).escapeHTML(): ""}
+                                (${result.count})
+                            </a></div>`;
+                        };
                     }
                     // Update html after each request
                     let sameHtml = Object.values(sameValues).map(toHtml(false)).join("");
@@ -195,6 +210,8 @@
             const useJwtToken = $("input[name='jwt_token']").prop('checked');
             const dataSources = getDataSources();
             const operator = $("select[name='operator']").val();
+            const kvpKey = $("#kvp_key").val().trim();
+            const attributes = $("input[name='attribute']:checked").map(function() { return this.value; }).get();
             // clear previous search results
             $("#searchvalues").empty();
             $("#otherKeys").empty();
@@ -234,6 +251,7 @@
                         <th>Data Source</th>
                         <th>Group</th>
                         <th>Owner</th>
+                        <th>Browse</th>
                     </tr>
                 </thead>
                 <tbody></tbody>
@@ -242,7 +260,6 @@
             // build query...
 
             // for name, description, tag, comment, add an OR clause...
-            const attributes = $("input[name='attribute']:checked").map(function() { return this.value; }).get();
             let query = {
                 "query_details": {
                     "or_filters": [
@@ -254,7 +271,7 @@
                         // }
                     ],
                     "and_filters": [],
-                    "case_sensitive": true
+                    "case_sensitive": false
                 }
             }
             const or_filters = attributes.map(attr => ({
@@ -263,6 +280,22 @@
                 "operator": operator,
                 "resource": "image"
             }));
+            if (kvpKey?.length > 0) {
+                or_filters.push({
+                    "key": kvpKey,
+                    "value": searchQuery,
+                    "operator": operator,
+                    "resource": "image"
+                });
+            }
+            // If NO clauses are added, we search across ALL (no key)
+            if (or_filters.length === 0) {
+                or_filters.push({
+                    "value": searchQuery,
+                    "operator": operator,
+                    "resource": "image"
+                });
+            }
             query.query_details.or_filters = [or_filters];
             console.log("QUERY")
             console.log(JSON.stringify(query, null, 2))
@@ -270,7 +303,7 @@
             // POST to /resources/submitquery/ 
             for (const ds of dataSources) {
                 for (const resource_table of dtypes) {
-                    fetch(`${SEARCH_ENGINE_URL}resources/submitquery/`, {
+                    fetch(`${SEARCH_ENGINE_URL}resources/submitquery/?data_source=${ds}`, {
                         method: "POST",
                         headers: {
                             "Content-Type": "application/json",
@@ -305,8 +338,14 @@
                                 } else {
                                     matchingKeyVals = key_values.filter(kv => kv.value.toLowerCase().includes(searchQuery.toLowerCase()));
                                 }
-                                let matchingHtml = matchingKeyVals?.map(kv => `<div><strong>${kv.name?.escapeHTML()}</strong>: ${kv.value?.escapeHTML()}</div>`).join("") || ""; 
-                                let kvpHtml = key_values?.map(kv => `<div><strong>${kv.name?.escapeHTML()}</strong>: ${kv.value?.escapeHTML()}</div>`).join("") || ""; 
+                                let matchingHtml = matchingKeyVals?.map(kv => {
+                                    let displayKey = FIELDS[kv.name] ? FIELDS[kv.name] : kv.name;
+                                    return `<div><strong>${displayKey?.escapeHTML()}</strong>: ${kv.value?.escapeHTML()}</div>`;
+                                }).join("") || ""; 
+                                let kvpHtml = key_values?.map(kv => {
+                                    let displayKey = FIELDS[kv.name] ? FIELDS[kv.name] : kv.name;
+                                    return `<div><strong>${displayKey?.escapeHTML()}</strong>: ${kv.value?.escapeHTML()}</div>`;
+                                }).join("") || ""; 
                                 return `<tr class="result_row">
                                     <td class="thumb">
                                         ${thumb}
@@ -319,6 +358,7 @@
                                     <td>${ds}</td>
                                     <td>${GROUPS_BY_ID[group_id]?.name || group_id} (${GROUPS_BY_ID[group_id]?.perms || "--"})</td>
                                     <td>${USERS_BY_ID[owner_id]?.name || owner_id}</td>
+                                    <td><a target="_blank" href="${WEBCLIENT_URL}?show=${resource_table}-${id}">Browse</a></td>
                                 </tr>`
                             }).join("");
                             $("div#content_details tbody").append(html);
@@ -390,7 +430,17 @@
                     let key = $(this).data("key");
                     let value = $(this).data("value");
 
-                    $("input[name='key']").val(key);
+                    // Clear existing name, description, tag, comment, kvp. fields
+                    $("input[name='attribute']").prop("checked", false);
+                    $("#kvp_key").val("");
+
+                    // e.g. resource:annotation:tag -> check the Tag field
+                    if (FIELDS[key]) {
+                        $(`input[name='attribute'][value='${key}']`).prop("checked", true);
+                    } else {
+                        $("#kvp_key").val(key);
+                    }
+                    // populate the value field with the selected value
                     $("input[name='query']").val(value);
                     doSearch();
                 });
@@ -436,7 +486,7 @@
         <div style="padding: 0 10px">
             <hr>
 
-            <label id="criteria">Search fields:</label>
+            <label id="criteria">Restrict by field:</label>
 
             <ul class="criteria">
                 <!-- <li><input type="checkbox" name="datatype" value="image" CHECKED />{% trans "Images" %}</li>
@@ -446,12 +496,13 @@
                 <li><input type="checkbox" name="datatype" value="plate" CHECKED />{% trans "Plates" %}</li>
                 <li><input type="checkbox" name="datatype" value="screen" CHECKED />{% trans "Screens" %}</li> -->
 
-                <li><input type="checkbox" name="attribute" value="resource:attribute:name" CHECKED />Name</li>
-                <li><input type="checkbox" name="attribute" value="resource:attribute:description" CHECKED />Description</li>
-                <li><input type="checkbox" name="attribute" value="resource:annotation:tag" CHECKED />Tag</li>
-                <li><input type="checkbox" name="attribute" value="resource:annotation:comment" CHECKED />Comment</li>
-                <li><input type="checkbox" name="keyvaluepair" />Key-Value pair</li>
-                <li><input type="text" name="kvp_key" placeholder="Key" /></li>
+                <!-- values correspond to the FIELDS defined in the JavaScript -->
+                <li><input type="checkbox" name="attribute" value="resource:attribute:name" />Name</li>
+                <li><input type="checkbox" name="attribute" value="resource:attribute:description" />Description</li>
+                <li><input type="checkbox" name="attribute" value="resource:annotation:tag" />Tag</li>
+                <li><input type="checkbox" name="attribute" value="resource:annotation:comment" />Comment</li>
+
+                <li style="width: 60%">Key-Value pair:<input type="text" id="kvp_key" placeholder="Enter Key" /></li>
             </ul>
 
             <hr>
