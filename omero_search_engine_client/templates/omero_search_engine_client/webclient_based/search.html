@@ -62,6 +62,7 @@
             height: 100%;
             object-fit: contain;
             object-position: center center;
+            background: #eee;
         }
         #autocomplete_keyvalues {
             display: flex;
@@ -96,6 +97,10 @@
             position: sticky;
             top: 0;
             border: none;  /* remove border for sticky header */
+        }
+        #dataTable td div {
+            /* e.g. image names can be very long */
+            word-break: break-word;
         }
     </style>
 {% endblock %}
