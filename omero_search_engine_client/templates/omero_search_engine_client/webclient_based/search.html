@@ -53,11 +53,12 @@
             width: 100%;
             box-sizing: border-box;
         }
-        .result_row .thumb {
+        .result_row .thumb_td {
             width: 50px;
             height: 50px;
+            text-align: center;
         }
-        .thumb img {
+        .thumb_td .thumbnail {
             width: 100%;
             height: 100%;
             object-fit: contain;
@@ -113,6 +114,8 @@
     <script type="text/javascript">
 
         window.JWT_TOKEN = "{{ jwt_token }}";
+        const PROJECT_ICON = "{% static 'webgateway/img/folder16.png' %}";
+        const DATASET_ICON = "{% static 'webgateway/img/folder_image16.png' %}";
 
         // searchengine uses these for various fields on a "resource" (`image`, 'dataset', 'project', etc.)
         const FIELDS = {
@@ -147,8 +150,8 @@
 
         // extra searchvalues we do at the end, to check for similar values
         async function searchValues() {
-            // const dtypes = $("input[name='datatype']:checked").map(function() { return this.value; }).get();
-            const dtypes = ["image", "project", "screen", "plate", "well", "dataset"];
+            const dtypes = $("input[name='datatype']:checked").map(function() { return this.value; }).get();
+            // const dtypes = ["image", "project", "screen", "plate", "well", "dataset"];
             const searchQuery = $("input[name='query']").val();
             const useJwtToken = true;
             const dataSources = getDataSources();
@@ -229,9 +232,7 @@
             // Disable search button while searching
             $("#search_button").prop("disabled", true).val("Searching...");
 
-            // const dtypes = $("input[name='datatype']:checked").map(function() { return this.value; }).get();
-            // TEMP /submitquery/ only supports Images
-            const dtypes = ["image"];
+            const dtypes = $("input[name='datatype']:checked").map(function() { return this.value; }).get();
             const totalRequests = dataSources.length * dtypes.length;
             let completedRequests = 0;
             let resultCount = 0;
@@ -307,8 +308,8 @@
 
             // POST to /resources/submitquery/ 
             for (const ds of dataSources) {
-                for (const resource_table of dtypes) {
-                    fetch(`${SEARCH_ENGINE_URL}resources/submitquery/?data_source=${ds}`, {
+                for (const resource of dtypes) {
+                    fetch(`${SEARCH_ENGINE_URL}resources/${resource}/searchannotation/?data_source=${ds}`, {
                         method: "POST",
                         headers: {
                             "Content-Type": "application/json",
@@ -334,7 +335,20 @@
                                 const owner_id = r.owner_id;
                                 const name = r.name;
                                 // Use thumb_url if provided (e.g. for public data_sources), otherwise assume image is accessible via webclient render_thumbnail URL.
-                                let thumb = resource_table == "image" ? `<img src="${thumb_url || WEBCLIENT_URL + "render_thumbnail/" + id}" alt="Thumbnail" loading="lazy"/>` : ""; 
+                                let thumb = "";
+                                switch (resource) {
+                                    case "image":
+                                        thumb = `<img class="thumbnail" src="${thumb_url || WEBCLIENT_URL + "render_thumbnail/" + id}" alt="Thumbnail" loading="lazy" title="${resource}: ${id}" />`;
+                                        break;
+                                    case "dataset":
+                                        thumb = `<img class="icon" src="${DATASET_ICON}" alt="Dataset" loading="lazy" title="${resource}: ${id}" />`;
+                                        break;
+                                    case "project":
+                                        thumb = `<img class="icon" src="${PROJECT_ICON}" alt="Project" loading="lazy" title="${resource}: ${id}" />`;
+                                        break;
+                                    default:
+                                        thumb = "";
+                                }
                                 // find keyval that matches the search query
 
                                 let matchingKeyVals = [];
@@ -352,10 +366,10 @@
                                     return `<div><strong>${displayKey?.escapeHTML()}</strong>: ${kv.value?.escapeHTML()}</div>`;
                                 }).join("") || ""; 
                                 return `<tr class="result_row">
-                                    <td class="thumb">
+                                    <td class="thumb_td">
                                         ${thumb}
                                     </td>
-                                    <td class="name">${(resource_table == "well" ? "WELL:" + id : name).escapeHTML()}</td>
+                                    <td class="name">${(resource == "well" ? "WELL:" + id : name).escapeHTML()}</td>
                                     <td>${matchingHtml}</td>
                                     <td class="kvp" style="display:none">
                                         ${kvpHtml}
@@ -363,7 +377,7 @@
                                     <td>${ds}</td>
                                     <td>${GROUPS_BY_ID[group_id]?.name || group_id} (${GROUPS_BY_ID[group_id]?.perms || "--"})</td>
                                     <td>${USERS_BY_ID[owner_id]?.name || owner_id}</td>
-                                    <td><a target="_blank" href="${WEBCLIENT_URL}?show=${resource_table}-${id}">Browse</a></td>
+                                    <td><a target="_blank" href="${WEBCLIENT_URL}?show=${resource}-${id}">Browse</a></td>
                                 </tr>`
                             }).join("");
                             $("div#content_details tbody").append(html);
@@ -492,22 +506,23 @@
             <hr>
 
             <label id="criteria">Restrict by field:</label>
-
             <ul class="criteria">
-                <!-- <li><input type="checkbox" name="datatype" value="image" CHECKED />{% trans "Images" %}</li>
-                <li><input type="checkbox" name="datatype" value="dataset" CHECKED />{% trans "Datasets" %}</li>
-                <li><input type="checkbox" name="datatype" value="project" CHECKED />{% trans "Projects" %}</li>
-                <li><input type="checkbox" name="datatype" value="well" CHECKED />{% trans "Wells" %}</li>
-                <li><input type="checkbox" name="datatype" value="plate" CHECKED />{% trans "Plates" %}</li>
-                <li><input type="checkbox" name="datatype" value="screen" CHECKED />{% trans "Screens" %}</li> -->
-
                 <!-- values correspond to the FIELDS defined in the JavaScript -->
                 <li><input type="checkbox" name="attribute" value="resource:attribute:name" />Name</li>
                 <li><input type="checkbox" name="attribute" value="resource:attribute:description" />Description</li>
                 <li><input type="checkbox" name="attribute" value="resource:annotation:tag" />Tag</li>
                 <li><input type="checkbox" name="attribute" value="resource:annotation:comment" />Comment</li>
-
                 <li style="width: 60%">Key-Value pair:<input type="text" id="kvp_key" placeholder="Enter Key" /></li>
+            </ul>
+
+            <label id="criteria">Search for:</label>
+            <ul class="criteria">
+                <li><input type="checkbox" name="datatype" value="image" CHECKED />{% trans "Images" %}</li>
+                <li><input type="checkbox" name="datatype" value="dataset" CHECKED />{% trans "Datasets" %}</li>
+                <li><input type="checkbox" name="datatype" value="project" CHECKED />{% trans "Projects" %}</li>
+                <li><input type="checkbox" name="datatype" value="well" CHECKED />{% trans "Wells" %}</li>
+                <li><input type="checkbox" name="datatype" value="plate" CHECKED />{% trans "Plates" %}</li>
+                <li><input type="checkbox" name="datatype" value="screen" CHECKED />{% trans "Screens" %}</li>
             </ul>
 
             <hr>
