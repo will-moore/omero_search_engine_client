@@ -150,7 +150,7 @@
             // const dtypes = $("input[name='datatype']:checked").map(function() { return this.value; }).get();
             const dtypes = ["image", "project", "screen", "plate", "well", "dataset"];
             const searchQuery = $("input[name='query']").val();
-            const useJwtToken = $("input[name='jwt_token']").prop('checked');
+            const useJwtToken = true;
             const dataSources = getDataSources();
 
             // combine various searches under each "key:value" found.
@@ -212,7 +212,7 @@
 
             const searchQuery = $("input[name='query']").val();
             // const searchKey = $("input[name='key']").val().trim();
-            const useJwtToken = $("input[name='jwt_token']").prop('checked');
+            const useJwtToken = true;
             const dataSources = getDataSources();
             const operator = $("select[name='operator']").val();
             const kvpKey = $("#kvp_key").val().trim();
@@ -531,12 +531,11 @@
 
             {% if jwt_token %}
                 <label title="{{ jwt_token }}">
-                    <input type="checkbox" name="jwt_token" checked />Use JWT Token
+                    Using JWT Token
                 </label>
             {% else %}
                 <div class="warning">No JWT Token available for private data sources</div>
             {% endif %}
-            <hr>
 
             <input id="search_button" type="submit" value="Search" />
 
